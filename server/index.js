@@ -8,6 +8,7 @@ const categoriesRoutes = require('./routes/categories');
 const noticesRoutes = require('./routes/notices');
 const modsRoutes = require('./routes/mods');
 const { router: adminRoutes } = require('./routes/admin');
+const { db } = require('./db');
 const { badProxies, ensureSetupCode, clientOf, sessionMiddleware, writeGuard, checkOldPasswordVariable } = require('./signin');
 
 const app = express();
@@ -74,14 +75,36 @@ const RETIRED = {
   TRUST_PROXY: 'use TRUSTED_PROXIES (IPs or CIDRs of your reverse proxy) instead',
 };
 
+// Docker waits 10 seconds after its stop signal before it kills the app.
+const STOP_LIMIT_MS = 5000;
+
 if (require.main === module) {
+  // In the container this is process 1, and Linux drops a stop signal that process 1 does not handle.
+  let server;
+  let stopping = false;
+  const exit = () => {
+    db.close();
+    process.exit(0);
+  };
+  const stop = (signal) => {
+    if (stopping) return;
+    stopping = true;
+    console.log(`mc-mod-hub: ${signal} received, stopping`);
+    if (!server) return exit();
+    // Requests in progress may finish, up to the limit.
+    server.close(exit);
+    setTimeout(exit, STOP_LIMIT_MS);
+  };
+  process.on('SIGTERM', stop);
+  process.on('SIGINT', stop);
+
   for (const [name, why] of Object.entries(RETIRED)) {
     if (process.env[name]) console.log(`mc-mod-hub: ${name} is set but no longer used: ${why}. Remove it from the container settings.`);
   }
   if (badProxies.length) console.log(`mc-mod-hub: TRUSTED_PROXIES entries ignored (not an IP or CIDR): ${badProxies.join(', ')}`);
   checkOldPasswordVariable().then(() => {
     ensureSetupCode();
-    app.listen(PORT, () => {
+    server = app.listen(PORT, () => {
       console.log(`mc-mod-hub listening on port ${PORT}`);
     });
   }, (err) => {
