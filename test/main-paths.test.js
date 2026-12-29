@@ -128,3 +128,10 @@ test('public read routes: categories list, and an empty search returns nothing w
   assert.deepEqual(sr.json, { results: [], errors: [] });
   assert.equal((await api('GET', '/healthz', undefined, { auth: false })).json.ok, true);
 });
+
+// Last: it blocks this address and username for 15 minutes.
+test('10 wrong current passwords block the password change, also with the right one', async () => {
+  const change = (currentPassword) => api('POST', '/api/admin/change-password', { currentPassword, newPassword: newPassword() });
+  for (let i = 0; i < 10; i++) assert.equal((await change('wrong-' + i)).status, 401);
+  assert.equal((await change(password)).status, 429);
+});
