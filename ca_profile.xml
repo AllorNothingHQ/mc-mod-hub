@@ -12,7 +12,7 @@ All API keys (CurseForge, YouTube) are entered and changed from the built-in adm
 For support, bug reports, and feature requests, open an issue on the GitHub repository below.
   </Profile>
   <!-- Optional icon -->
-  <Icon>https://raw.githubusercontent.com/aon082910/mc-mod-hub/main/public/icon.svg</Icon>
+  <Icon>https://raw.githubusercontent.com/AllorNothingHQ/mc-mod-hub/main/public/icon.svg</Icon>
   <!-- Optional web page -->
-  <WebPage>https://github.com/aon082910/mc-mod-hub</WebPage>
+  <WebPage>https://github.com/AllorNothingHQ/mc-mod-hub</WebPage>
 </CommunityApplications>

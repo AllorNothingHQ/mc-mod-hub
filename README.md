@@ -8,7 +8,7 @@ The good parts:
 - **Browse without typing.** Category tiles for mods, modpacks, resource packs, shaders, Bedrock add-ons and more, plus a notice board of what's new.
 - **Install to your server.** Mount your server's mods folder and install or update mods with one click.
 
-Image: [allornothing/mc-mod-hub](https://hub.docker.com/r/allornothing/mc-mod-hub) · Source: [aon082910/mc-mod-hub](https://github.com/aon082910/mc-mod-hub)
+Image: [allornothing/mc-mod-hub](https://hub.docker.com/r/allornothing/mc-mod-hub) · Source: [AllorNothingHQ/mc-mod-hub](https://github.com/AllorNothingHQ/mc-mod-hub)
 
 ## Install
 
@@ -67,4 +67,4 @@ Back up `/mnt/user/appdata/mc-mod-hub` before upgrading. An older version starte
 
 ## Help
 
-[Open an issue](https://github.com/aon082910/mc-mod-hub/issues). MIT licensed.
+[Open an issue](https://github.com/AllorNothingHQ/mc-mod-hub/issues). MIT licensed.
