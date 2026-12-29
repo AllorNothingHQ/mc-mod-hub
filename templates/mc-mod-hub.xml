@@ -7,14 +7,14 @@
   <MyIP/>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
-  <Support>https://github.com/aon082910/mc-mod-hub/issues</Support>
-  <Project>https://github.com/aon082910/mc-mod-hub</Project>
+  <Support>https://github.com/AllorNothingHQ/mc-mod-hub/issues</Support>
+  <Project>https://github.com/AllorNothingHQ/mc-mod-hub</Project>
   <Overview>Self-hosted Minecraft mod/addon search hub. Aggregates Modrinth, CurseForge, PlanetMinecraft, 9Minecraft, and BetterBedrock search results into one list, shows the required Java/Bedrock edition and game version on every result, supports browsing by category, and surfaces community discussion (with heuristic fake-review flags) and YouTube videos with download links pulled from their descriptions. Configure API keys from the built-in admin portal at /admin.html — no file editing required. Optionally mount your server's mods folder at /mods to enable one-click "Install to my server" and a content-hash-based update checker (both off by default, toggled in admin config).</Overview>
   <Category>Tools:Utilities</Category>
   <License>MIT</License>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
-  <TemplateURL>https://raw.githubusercontent.com/aon082910/mc-mod-hub/main/templates/mc-mod-hub.xml</TemplateURL>
-  <Icon>https://raw.githubusercontent.com/aon082910/mc-mod-hub/main/public/icon.svg</Icon>
+  <TemplateURL>https://raw.githubusercontent.com/AllorNothingHQ/mc-mod-hub/main/templates/mc-mod-hub.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/AllorNothingHQ/mc-mod-hub/main/public/icon.svg</Icon>
   <ExtraParams/>
   <PostArgs/>
   <CPUset/>
