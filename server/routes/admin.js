@@ -183,7 +183,11 @@ router.post('/change-password', requireAuth, wrap(async (req, res) => {
   const bad = policyError(newPassword);
   if (bad) return res.status(400).json({ error: `New ${bad.charAt(0).toLowerCase()}${bad.slice(1)}` });
   const user = db.prepare('SELECT id, username, password_hash FROM users WHERE id = ?').get(req.session.userId);
+  // Counted with the sign-in tries (S-RATE-1). A right password here does not clear them.
+  const key = limitKey(clientOf(req).client, user ? user.username : '');
+  if (limiter.blocked(key)) return res.status(429).json({ error: 'Too many failed tries. Try again in 15 minutes.' });
   if (!user || !(await verifyStored(signin, String(currentPassword || ''), user.password_hash)).ok) {
+    limiter.fail(key);
     return res.status(401).json({ error: 'Current password is wrong' });
   }
   db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(await hashPassword(newPassword), user.id);
