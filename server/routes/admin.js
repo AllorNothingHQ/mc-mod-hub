@@ -9,8 +9,22 @@ const {
 
 const { checkPolicy, hashPassword, verifyDummy, limitKey, SetupBusyError } = signin;
 
-// Express 4 does not catch a rejected promise: pass it to the error handler instead of crashing.
-const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
+// S-RATE-5: counts a try before the slow check, in the same step that looks whether the key is blocked, so tries
+// that arrive together cannot all pass. null: too many tries. A wrong password or code leaves the try counted and
+// limiter.success clears it. A handler that ends without an answer about the password or code calls giveBack();
+// wrap does it for an unexpected error.
+function countTry(req, key) {
+  const tried = limiter.attempt(key);
+  if (tried) (req.tries ||= []).push(tried);
+  return tried;
+}
+
+// Express 4 does not catch a rejected promise: pass it to the error handler instead of crashing. The tries of
+// the request are given back first (that does nothing for a try that limiter.success cleared).
+const wrap = (fn) => (req, res, next) => fn(req, res, next).catch((err) => {
+  for (const tried of req.tries || []) tried.giveBack();
+  next(err);
+});
 
 // Admin routes (settings, mods folder install and update) need a signed-in admin.
 function requireAuth(req, res, next) {
@@ -53,7 +67,7 @@ router.post('/login', wrap(async (req, res) => {
   }
   const { client } = clientOf(req);
   const key = limitKey(client, username);
-  if (limiter.blocked(key)) {
+  if (!countTry(req, key)) {
     logSignin('sign-in refused', username, client, 'rate-limited');
     res.set('Retry-After', '900');
     return res.status(429).json({ error: 'Too many failed logins. Try again in 15 minutes.' });
@@ -64,7 +78,6 @@ router.post('/login', wrap(async (req, res) => {
   if (user && user.password_hash) result = await verifyStored(signin, password, user.password_hash);
   else await verifyDummy(password);
   if (!result.ok) {
-    limiter.fail(key);
     logSignin('sign-in failed', username, client, user ? (user.password_hash ? 'wrong password' : 'no password yet') : 'unknown user');
     return res.status(401).json({ error: 'Wrong username or password' }); // S-RATE-3: same answer for every case
   }
@@ -94,14 +107,14 @@ router.post('/setup', wrap(async (req, res) => {
     return res.status(400).json({ error: 'Username and setup code required' });
   }
   const key = limitKey(client, username);
-  if (limiter.blocked(key)) {
+  const tried = countTry(req, key);
+  if (!tried) {
     logSignin('setup refused', username, client, 'rate-limited');
     res.set('Retry-After', '900');
     return res.status(429).json({ error: 'Too many failed tries. Try again in 15 minutes.' });
   }
   const user = db.prepare("SELECT id, username, role FROM users WHERE username = ? AND password_hash = ''").get(username);
   if (!user) {
-    limiter.fail(key);
     logSignin('setup failed', username, client, 'no such account waiting');
     return res.status(401).json({ error: 'Wrong username or setup code.' });
   }
@@ -117,13 +130,13 @@ router.post('/setup', wrap(async (req, res) => {
       db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
     });
   } catch (err) {
-    // Not a wrong try: the code stays valid and the limiter does not count it.
+    // Not a wrong try: the code stays valid and the try is given back.
+    tried.giveBack();
     if (err instanceof SetupBusyError) return res.status(409).json({ error: 'Another setup is running. Try again in a moment.' });
     if (err && err.status) return res.status(err.status).json({ error: err.message });
     throw err;
   }
   if (!claimed) {
-    limiter.fail(key);
     logSignin('setup failed', username, client, 'wrong code');
     return res.status(401).json({ error: 'Wrong username or setup code.' });
   }
@@ -185,11 +198,12 @@ router.post('/change-password', requireAuth, wrap(async (req, res) => {
   const user = db.prepare('SELECT id, username, password_hash FROM users WHERE id = ?').get(req.session.userId);
   // Counted with the sign-in tries (S-RATE-1). A right password here does not clear them.
   const key = limitKey(clientOf(req).client, user ? user.username : '');
-  if (limiter.blocked(key)) return res.status(429).json({ error: 'Too many failed tries. Try again in 15 minutes.' });
+  const tried = countTry(req, key);
+  if (!tried) return res.status(429).json({ error: 'Too many failed tries. Try again in 15 minutes.' });
   if (!user || !(await verifyStored(signin, String(currentPassword || ''), user.password_hash)).ok) {
-    limiter.fail(key);
     return res.status(401).json({ error: 'Current password is wrong' });
   }
+  tried.giveBack();
   db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(await hashPassword(newPassword), user.id);
   endOtherSessions(user.id, req.session.tokenHash);
   logSignin('password changed', user.username, clientOf(req).client);
