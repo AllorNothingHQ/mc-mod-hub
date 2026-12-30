@@ -34,7 +34,7 @@ docker run -d --name mc-mod-hub -p 8080:8080 \
 | `CORS_ORIGINS` | empty | Extra full origins (`https://other.example`) allowed to make signed-in changes. Rarely needed |
 | `COOKIE_SECURE` | off | Set `1` to always mark the sign-in cookie `Secure` (HTTPS only). Without it the cookie is `Secure` when the request came over HTTPS |
 
-No password ships with the app. Sign-in follows the AoN Sign-In Spec 2.1.0: argon2id passwords (12 characters or more), sessions stored as hashes in the database (30 days at most), 10 failed tries per address and username per 15 minutes, and 50 failed tries per address (over all usernames) per 15 minutes. Pages send `Referrer-Policy: same-origin`, so signed-in changes also work from a plain `http://<LAN address>`. The second step with an authenticator app and single sign-on of Spec 2.0 are not part of MC Mod Hub.
+No password ships with the app. Sign-in follows the AoN Sign-In Spec 2.2.0: argon2id passwords (12 characters or more), sessions stored as hashes in the database (30 days at most), 10 failed tries per address and username per 15 minutes, and 50 failed tries per address (over all usernames) per 15 minutes. Pages send `Referrer-Policy: same-origin`, so signed-in changes also work from a plain `http://<LAN address>`. The second step with an authenticator app and single sign-on of Spec 2.0 are not part of MC Mod Hub.
 
 ## First run
 
