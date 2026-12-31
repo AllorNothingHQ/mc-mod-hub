@@ -2,6 +2,7 @@ const express = require('express');
 const path = require('path');
 const router = express.Router();
 const { getSetting } = require('../db');
+const { wrap } = require('../asyncRoute');
 const { requireAuth } = require('./admin');
 const modsFolder = require('../services/modsFolder');
 const modrinth = require('../services/modrinth');
@@ -99,18 +100,18 @@ async function lookupProvenance(row, githubToken) {
 // Public capability check so the search page knows whether to show
 // "Install to my server" buttons at all — no filesystem or auth info leaks
 // through this, just two booleans.
-router.get('/mods/status', async (req, res) => {
+router.get('/mods/status', wrap(async (req, res) => {
   const enabled = featureEnabled();
   const available = enabled ? await modsFolder.isAvailable() : false;
   res.json({ enabled, available, dir: modsFolder.MODS_DIR });
-});
+}));
 
 // Scans every .jar in the mounted mods folder, identifies it by exact
 // content hash against Modrinth (SHA1) and CurseForge (murmur2 fingerprint),
 // and reports whether a newer version is available for anything matched.
 // Unmatched files are still listed (so the folder's contents are visible)
 // but with no update information — there's nothing to compare against.
-router.get('/mods/installed', requireAuth, async (req, res) => {
+router.get('/mods/installed', requireAuth, wrap(async (req, res) => {
   if (!featureEnabled()) return res.status(400).json({ error: 'Mods folder feature is disabled in admin config' });
   if (!(await modsFolder.isAvailable())) {
     return res.status(400).json({ error: `Mods folder (${modsFolder.MODS_DIR}) is not mounted or not writable` });
@@ -228,7 +229,7 @@ router.get('/mods/installed', requireAuth, async (req, res) => {
   }
 
   res.json({ items, errors });
-});
+}));
 
 // Modrinth, Hangar, and GitHub search results don't carry a direct file URL
 // (their search APIs don't expose one), so for those sources this resolves
@@ -236,7 +237,7 @@ router.get('/mods/installed', requireAuth, async (req, res) => {
 // requiring the frontend to know each site's download URL scheme.
 // CurseForge and Spigot results already carry downloadUrl/downloadFilename
 // directly from search, so those are used as-is.
-router.post('/mods/install', requireAuth, async (req, res) => {
+router.post('/mods/install', requireAuth, wrap(async (req, res) => {
   if (!featureEnabled()) return res.status(400).json({ error: 'Mods folder feature is disabled in admin config' });
   if (!(await modsFolder.isAvailable())) {
     return res.status(400).json({ error: `Mods folder (${modsFolder.MODS_DIR}) is not mounted or not writable` });
@@ -286,13 +287,13 @@ router.post('/mods/install', requireAuth, async (req, res) => {
   } catch (e) {
     res.status(400).json({ error: e.message });
   }
-});
+}));
 
 // Replaces an installed file with a newer version. If the new file has a
 // different filename than the old one (common — CurseForge/Modrinth file
 // names usually embed the version), the old file is removed so you don't
 // end up with both versions sitting in the mods folder at once.
-router.post('/mods/update', requireAuth, async (req, res) => {
+router.post('/mods/update', requireAuth, wrap(async (req, res) => {
   if (!featureEnabled()) return res.status(400).json({ error: 'Mods folder feature is disabled in admin config' });
   if (!(await modsFolder.isAvailable())) {
     return res.status(400).json({ error: `Mods folder (${modsFolder.MODS_DIR}) is not mounted or not writable` });
@@ -320,6 +321,6 @@ router.post('/mods/update', requireAuth, async (req, res) => {
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
-});
+}));
 
 module.exports = router;

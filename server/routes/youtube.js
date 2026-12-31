@@ -1,10 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const { getSetting } = require('../db');
+const { wrap, queryText } = require('../asyncRoute');
 const youtube = require('../services/youtube');
 
-router.get('/youtube', async (req, res) => {
-  const query = (req.query.mod || '').trim();
+router.get('/youtube', wrap(async (req, res) => {
+  const query = queryText(req.query.mod);
   if (!query) return res.json({ videos: [], errors: [] });
   if (getSetting('enable_youtube') !== '1') return res.json({ videos: [], errors: [], disabled: true });
 
@@ -15,6 +16,6 @@ router.get('/youtube', async (req, res) => {
   } catch (e) {
     res.json({ videos: [], errors: [{ source: 'youtube', message: e.message }] });
   }
-});
+}));
 
 module.exports = router;

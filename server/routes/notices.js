@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { getSetting } = require('../db');
+const { wrap, queryText } = require('../asyncRoute');
 const modrinth = require('../services/modrinth');
 const ninemc = require('../services/ninemc');
 const curseforge = require('../services/curseforge');
@@ -17,8 +18,8 @@ const SOURCE_KEYS = ['enable_modrinth', 'enable_9minecraft', 'enable_curseforge'
 // "Show more" button on the notice board just re-requests with a higher
 // limit rather than paginating, since these are "newest" feeds, not a
 // stable list with pages.
-router.get('/notices', async (req, res) => {
-  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 8, 1), 30);
+router.get('/notices', wrap(async (req, res) => {
+  const limit = Math.min(Math.max(parseInt(queryText(req.query.limit), 10) || 8, 1), 30);
   const sourceState = SOURCE_KEYS.map(k => getSetting(k)).join('');
   const cacheKey = `notices:${sourceState}:${limit}`;
   const cached = getCached(cacheKey);
@@ -64,6 +65,6 @@ router.get('/notices', async (req, res) => {
   const payload = { items, errors };
   if (items.length) setCached(cacheKey, payload);
   res.json(payload);
-});
+}));
 
 module.exports = router;
