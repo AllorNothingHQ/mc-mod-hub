@@ -11,8 +11,9 @@ const hangar = require('../services/hangar');
 const github = require('../services/github');
 const spigot = require('../services/spigot');
 const installs = require('../services/installs');
-const { pickUpdate } = require('../services/compat');
+const { pickUpdate, listChoices } = require('../services/compat');
 const { sha1Hex, curseforgeFingerprint } = require('../services/hashing');
+const { safeJarName } = require('../services/safeDownload');
 
 // Sources with no public hash-lookup API — anything installed from these
 // through this app gets a provenance row (see installs.js) so the update
@@ -96,6 +97,10 @@ async function lookupProvenance(row, githubToken) {
     return null;
   }
   return null;
+}
+
+function askToReplace(res, filename) {
+  return res.status(409).json({ error: `${filename} is already in the mods folder`, exists: true, filename });
 }
 
 // Public capability check so the search page knows whether to show
@@ -252,23 +257,39 @@ router.get('/mods/installed', requireAuth, wrap(async (req, res) => {
 // requiring the frontend to know each site's download URL scheme.
 // CurseForge and Spigot results already carry downloadUrl/downloadFilename
 // directly from search, so those are used as-is.
+//
+// Two answers with status 409 ask the page a question first:
+//   choices: a Modrinth project has files for several loaders or Minecraft
+//            versions. Send the request again with loader and gameVersion.
+//   exists:  a jar with this name is in the folder. Send the request again with
+//            replace: true; the present jar is kept as "<name>.jar.old".
 router.post('/mods/install', requireAuth, wrap(async (req, res) => {
   if (!featureEnabled()) return res.status(400).json({ error: 'Mods folder feature is disabled in admin config' });
   if (!(await modsFolder.isAvailable())) {
     return res.status(400).json({ error: `Mods folder (${modsFolder.MODS_DIR}) is not mounted or not writable` });
   }
-  const { source, slug, downloadUrl, filename } = req.body || {};
+  const { source, slug, downloadUrl, filename, loader, gameVersion, replace } = req.body || {};
 
+  let name = filename;
   try {
     let url = downloadUrl;
-    let name = filename;
     let installedVersion = null;
     if (source === 'modrinth') {
       if (!slug) return res.status(400).json({ error: 'slug is required for Modrinth installs' });
-      const file = await modrinth.getVersionsDownloadLink(slug);
-      if (!file) return res.status(404).json({ error: 'No downloadable file found for this project' });
-      url = file.url;
-      name = file.filename;
+      const versions = (await modrinth.getVersions(slug) || [])
+        .map(modrinth.describeVersion)
+        .filter(v => v.file && v.file.filename.toLowerCase().endsWith('.jar'))
+        .sort((a, b) => Date.parse(b.published) - Date.parse(a.published));
+      if (!versions.length) return res.status(404).json({ error: 'No downloadable .jar file found for this project' });
+      const choices = listChoices(versions);
+      const isOneChoice = choices.length < 2 && (!choices.length || choices[0].gameVersions.length < 2);
+      if (!isOneChoice && (!loader || !gameVersion)) {
+        return res.status(409).json({ error: 'Choose the mod loader and Minecraft version of your server', choices });
+      }
+      const chosen = isOneChoice ? versions[0] : versions.find(v => v.loaders.includes(loader) && v.gameVersions.includes(gameVersion));
+      if (!chosen) return res.status(404).json({ error: 'No file found for this loader and Minecraft version' });
+      url = chosen.file.url;
+      name = chosen.file.filename;
     } else if (source === 'hangar') {
       if (!slug || !slug.includes('/')) return res.status(400).json({ error: 'slug (owner/slug) is required for Hangar installs' });
       const [owner, projectSlug] = slug.split('/');
@@ -294,12 +315,16 @@ router.post('/mods/install', requireAuth, wrap(async (req, res) => {
       if (latest) installedVersion = String(latest.id);
     }
     if (!url || !name) return res.status(400).json({ error: 'downloadUrl and filename are required' });
-    const { saved } = await modsFolder.downloadTo(name, url);
+    name = safeJarName(name);
+    if (replace !== true && await modsFolder.exists(name)) return askToReplace(res, name);
+    const { saved, kept } = await modsFolder.downloadTo(name, url, { replace: replace === true });
     if (PROVENANCE_SOURCES.includes(source) && slug) {
       installs.record(saved, source, slug, installedVersion);
     }
-    res.json({ ok: true, filename: saved });
+    res.json({ ok: true, filename: saved, kept: kept ? [kept] : [] });
   } catch (e) {
+    // The file appeared while the download ran.
+    if (e.code === 'EEXIST') return askToReplace(res, name);
     res.status(400).json({ error: e.message });
   }
 }));
@@ -329,7 +354,7 @@ router.post('/mods/update', requireAuth, wrap(async (req, res) => {
     // recognize the file again on the next scan instead of it silently
     // reverting to "unmatched" the moment it gets renamed.
     const provenanceRow = installs.get(oldFilename);
-    const { saved, kept } = await modsFolder.downloadTo(newFilename, downloadUrl);
+    const { saved, kept } = await modsFolder.downloadTo(newFilename, downloadUrl, { replace: true });
     const keptFiles = kept ? [kept] : [];
     if (saved !== oldFilename) keptFiles.push(await modsFolder.retire(oldFilename));
     if (provenanceRow) {

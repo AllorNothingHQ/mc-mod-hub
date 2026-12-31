@@ -46,17 +46,6 @@ async function getNewest(limit = 10, projectType = null) {
   return (data.hits || []).map(mapHit);
 }
 
-async function getVersionsDownloadLink(slug) {
-  const url = `${BASE}/project/${slug}/version`;
-  const res = await fetch(url, { headers: HEADERS });
-  if (!res.ok) return null;
-  const versions = await res.json();
-  const latest = versions[0];
-  if (!latest || !latest.files || !latest.files.length) return null;
-  const primary = latest.files.find(f => f.primary) || latest.files[0];
-  return { url: primary.url, filename: primary.filename };
-}
-
 // Identifies installed .jar files by exact content hash — the same approach
 // Modrinth's own launcher integrations use, so it's exact-match-or-nothing,
 // no fuzzy filename guessing. Returns a map keyed by the hash that was
@@ -105,4 +94,4 @@ async function getProjectsByIds(ids) {
   return res.json();
 }
 
-module.exports = { search, getNewest, getVersionsDownloadLink, lookupByHashes, getVersions, primaryFile, describeVersion, getProjectsByIds };
+module.exports = { search, getNewest, lookupByHashes, getVersions, primaryFile, describeVersion, getProjectsByIds };

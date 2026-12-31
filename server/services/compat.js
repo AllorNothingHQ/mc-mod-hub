@@ -27,4 +27,22 @@ function pickUpdate(installed, files) {
   };
 }
 
-module.exports = { pickUpdate };
+// Newest first. Releases (1.21.1, 26.1) come before snapshots (24w14a).
+function compareGameVersions(a, b) {
+  const isRelease = v => /^\d+(\.\d+)+$/.test(v);
+  return isRelease(b) - isRelease(a) || b.localeCompare(a, 'en', { numeric: true });
+}
+
+/** What the files are made for: [{ loader, gameVersions }], the loader of the newest file first. */
+function listChoices(files) {
+  const byLoader = new Map();
+  for (const f of files) {
+    for (const loader of f.loaders) {
+      if (!byLoader.has(loader)) byLoader.set(loader, new Set());
+      f.gameVersions.forEach(v => byLoader.get(loader).add(v));
+    }
+  }
+  return [...byLoader].map(([loader, versions]) => ({ loader, gameVersions: [...versions].sort(compareGameVersions) }));
+}
+
+module.exports = { pickUpdate, listChoices };

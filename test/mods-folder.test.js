@@ -194,3 +194,100 @@ test('an old name with a folder part never removes the new file', async () => {
   assert.equal(read('demo.jar.old'), OLD);
 });
 
+// ---- install ----
+
+const install = (body) => s.api('POST', '/api/mods/install', body);
+
+test('install: asks before it replaces a jar with the same name, and keeps the replaced one', async () => {
+  put('demo.jar');
+  s.upstream({ [jarUrl]: { jar: NEW } });
+  const body = { source: 'curseforge', downloadUrl: jarUrl, filename: 'demo.jar' };
+  const before = s.requested().length;
+  const asked = await install(body);
+  assert.equal(asked.status, 409, asked.text);
+  assert.equal(asked.json.exists, true);
+  assert.equal(asked.json.filename, 'demo.jar');
+  assert.equal(s.requested().length, before, 'nothing is downloaded before the answer');
+  assert.equal(read('demo.jar'), OLD);
+  assert.deepEqual(files(), ['demo.jar']);
+
+  const done = await install({ ...body, replace: true });
+  assert.equal(done.status, 200, done.text);
+  assert.equal(read('demo.jar'), NEW);
+  assert.equal(read('demo.jar.old'), OLD);
+});
+
+test('Modrinth install: asks for the loader and Minecraft version, then takes the newest file for them', async () => {
+  const versions = [
+    mrVersion('3.0', '03', ['neoforge'], ['1.21.1']),
+    mrVersion('2.0', '02', ['fabric'], ['1.20.1', '1.20.4']),
+    mrVersion('1.0', '01', ['fabric'], ['1.20.1', '1.9']),
+  ];
+  s.upstream({ [`${MR}/project/demo/version`]: { json: versions }, 'https://cdn.modrinth.com/demo-fabric-2.0.jar': { jar: NEW } });
+  const asked = await install({ source: 'modrinth', slug: 'demo' });
+  assert.equal(asked.status, 409, asked.text);
+  assert.deepEqual(asked.json.choices, [
+    { loader: 'neoforge', gameVersions: ['1.21.1'] },
+    { loader: 'fabric', gameVersions: ['1.20.4', '1.20.1', '1.9'] },
+  ]);
+  assert.deepEqual(files(), []);
+  const none = await install({ source: 'modrinth', slug: 'demo', loader: 'neoforge', gameVersion: '1.20.1' });
+  assert.equal(none.status, 404);
+  const done = await install({ source: 'modrinth', slug: 'demo', loader: 'fabric', gameVersion: '1.20.1' });
+  assert.equal(done.status, 200, done.text);
+  assert.deepEqual(files(), ['demo-fabric-2.0.jar']);
+});
+
+test('Modrinth install: no question when the project has one loader and one Minecraft version', async () => {
+  s.upstream({ [`${MR}/project/demo/version`]: { json: [mrVersion('1.0', '01', ['fabric'], ['1.20.1'])] }, 'https://cdn.modrinth.com/demo-fabric-1.0.jar': { jar: NEW } });
+  assert.equal((await install({ source: 'modrinth', slug: 'demo' })).status, 200);
+  assert.deepEqual(files(), ['demo-fabric-1.0.jar']);
+});
+
+// Runs installToServer() of the page with a stand-in for the page parts it uses.
+async function runInstallButton({ result, answers, confirmed = false }) {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8').replace(/\r\n/g, '\n');
+  const grab = (start) => {
+    const a = src.indexOf(start);
+    assert.ok(a >= 0, start);
+    return src.slice(a, src.indexOf('\n}\n', a) + 3);
+  };
+  const status = { textContent: '', innerHTML: '', style: {} };
+  const sent = [];
+  const asked = [];
+  const env = {
+    currentResult: result,
+    document: { getElementById: () => status },
+    confirm: (text) => { asked.push(text); return confirmed; },
+    fetch: async (url, options) => {
+      sent.push(JSON.parse(options.body));
+      const [code, body] = answers.shift();
+      return { ok: code === 200, status: code, json: async () => body };
+    },
+  };
+  const code = grab('function escapeHtml(') + grab('function installChoiceHtml(') + grab('async function installToServer(') + 'return installToServer;';
+  await new Function(...Object.keys(env), code)(...Object.values(env))();
+  return { status, sent, asked };
+}
+
+test('page: a jar with the same name is replaced only after a yes', async () => {
+  const result = { source: 'curseforge', downloadUrl: 'https://x/demo.jar', downloadFilename: 'demo.jar' };
+  const exists = [409, { error: 'exists', exists: true, filename: 'demo.jar' }];
+  const no = await runInstallButton({ result, answers: [exists] });
+  assert.equal(no.sent.length, 1);
+  assert.match(no.asked[0], /demo\.jar/);
+  assert.match(no.status.textContent, /Not installed/);
+  const yes = await runInstallButton({ result, answers: [exists, [200, { ok: true, filename: 'demo.jar' }]], confirmed: true });
+  assert.equal(yes.sent[1].replace, true);
+  assert.match(yes.status.textContent, /Installed as demo\.jar/);
+});
+
+test('page: the loader and Minecraft version choice is shown, with escaped names', async () => {
+  const r = await runInstallButton({
+    result: { source: 'modrinth', slug: 'demo' },
+    answers: [[409, { error: 'choose', choices: [{ loader: 'fabric', gameVersions: ['1.20.1', '"><b>'] }] }]],
+  });
+  assert.match(r.status.innerHTML, /<optgroup label="fabric">/);
+  assert.match(r.status.innerHTML, /data-version="1\.20\.1"/);
+  assert.ok(!r.status.innerHTML.includes('<b>'));
+});

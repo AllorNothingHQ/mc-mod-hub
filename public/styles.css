@@ -286,6 +286,11 @@ table.results-table tr.result-row:hover td { background: var(--raised); }
 .form-row.checkbox label { margin: 0; color: var(--text); font-weight: 400; }
 input[type=checkbox] { accent-color: var(--brand); width: 16px; height: 16px; }
 .save-status { margin-top: 10px; font-size: 14px; }
+.install-choice { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+.install-choice select {
+  max-width: 100%; padding: 8px 12px; border: 1px solid var(--control); border-radius: 12px; font: inherit;
+  background: var(--raised); color: var(--text);
+}
 
 @media (max-width: 800px) {
   .layout { flex-direction: column; padding: 16px; }

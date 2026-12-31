@@ -583,21 +583,50 @@ function loadDownloads(r) {
   `;
 }
 
-async function installToServer() {
+// One list of loader and Minecraft version pairs, grouped by loader.
+function installChoiceHtml(choices) {
+  return `
+    <label for="installChoice">Mod loader and Minecraft version of your server</label>
+    <div class="install-choice">
+      <select id="installChoice">
+        ${choices.map(c => `<optgroup label="${escapeHtml(c.loader)}">${c.gameVersions.map(v =>
+          `<option data-loader="${escapeHtml(c.loader)}" data-version="${escapeHtml(v)}">${escapeHtml(c.loader)}, Minecraft ${escapeHtml(v)}</option>`).join('')}</optgroup>`).join('')}
+      </select>
+      <button class="btn small" onclick="installChosen()">Install</button>
+    </div>`;
+}
+
+function installChosen() {
+  const { loader, version } = document.getElementById('installChoice').selectedOptions[0].dataset;
+  installToServer({ loader, gameVersion: version });
+}
+
+async function installToServer(extra = {}) {
   const r = currentResult;
   const status = document.getElementById('installStatus');
   status.textContent = 'Installing…';
   status.style.color = '';
   try {
     const body = (r.source === 'modrinth' || r.source === 'hangar' || r.source === 'github')
-      ? { source: r.source, slug: r.slug }
-      : { source: r.source, downloadUrl: r.downloadUrl, filename: r.downloadFilename };
+      ? { source: r.source, slug: r.slug, ...extra }
+      : { source: r.source, downloadUrl: r.downloadUrl, filename: r.downloadFilename, ...extra };
     const res = await fetch('/api/mods/install', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
     });
     const data = await res.json();
+    if (res.status === 409 && data.choices) {
+      status.innerHTML = installChoiceHtml(data.choices);
+      return;
+    }
+    if (res.status === 409 && data.exists) {
+      if (confirm(`${data.filename} is already in your mods folder. Replace it? The present file is kept as ${data.filename}.old.`)) {
+        return installToServer({ ...extra, replace: true });
+      }
+      status.textContent = `Not installed: ${data.filename} is already in your mods folder.`;
+      return;
+    }
     if (!res.ok) throw new Error(data.error || 'Install failed');
     status.textContent = `✓ Installed as ${data.filename}`;
     status.style.color = 'var(--accent)';

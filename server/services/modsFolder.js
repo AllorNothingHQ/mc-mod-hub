@@ -31,12 +31,14 @@ async function readFile(filename) {
 
 // Only ever writes a plain .jar basename inside MODS_DIR. The URL is checked (known mod hosts,
 // public addresses only, size cap) and the file is validated as a zip before it is renamed into place.
-// A file that already has this name is kept first (see keepOld). Returns the saved name and the kept copy's
-// name, or null when nothing was replaced.
-async function downloadTo(filename, url) {
+// A file that already has this name is an error (code EEXIST) unless replace is set; then it is kept first
+// (see keepOld). Returns the saved name and the kept copy's name, or null when nothing was replaced.
+async function downloadTo(filename, url, { replace = false } = {}) {
   let kept = null;
   const saved = await downloadToDir(MODS_DIR, filename, url, async (name) => {
-    if (await exists(name)) kept = await keepOld(name);
+    if (!(await exists(name))) return;
+    if (!replace) throw Object.assign(new Error(`${name} is already in the mods folder`), { code: 'EEXIST' });
+    kept = await keepOld(name);
   });
   return { saved, kept };
 }
@@ -70,4 +72,4 @@ async function retire(filename) {
   return copy;
 }
 
-module.exports = { MODS_DIR, isAvailable, listJarFiles, readFile, downloadTo, retire };
+module.exports = { MODS_DIR, isAvailable, listJarFiles, readFile, downloadTo, exists, retire };
