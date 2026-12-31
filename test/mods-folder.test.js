@@ -139,3 +139,58 @@ test('CurseForge update: no fitting file, or a file without loader information, 
   assert.equal(noLoader.updateDownloadUrl, null);
 });
 
+// ---- the old jar is kept ----
+
+const jarUrl = 'https://cdn.modrinth.com/new.jar';
+const update = (oldFilename, newFilename) => s.api('POST', '/api/mods/update', { oldFilename, newFilename, downloadUrl: jarUrl });
+
+test('update to another file name keeps the old jar under a name no loader reads', async () => {
+  put('demo-1.jar');
+  s.upstream({ [jarUrl]: { jar: NEW } });
+  const r = await update('demo-1.jar', 'demo-2.jar');
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual(r.json, { ok: true, filename: 'demo-2.jar', kept: ['demo-1.jar.old'] });
+  assert.deepEqual(files(), ['demo-1.jar.old', 'demo-2.jar']);
+  assert.equal(read('demo-1.jar.old'), OLD);
+  assert.equal(read('demo-2.jar'), NEW);
+});
+
+test('update with the same file name keeps the old jar, and an earlier kept file stays', async () => {
+  put('demo.jar');
+  put('demo.jar.old', 'first');
+  s.upstream({ [jarUrl]: { jar: NEW } });
+  const r = await update('demo.jar', 'demo.jar');
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual(files(), ['demo.jar', 'demo.jar.old', 'demo.jar.old2']);
+  assert.equal(read('demo.jar'), NEW);
+  assert.equal(read('demo.jar.old'), 'first');
+  assert.equal(read('demo.jar.old2'), OLD);
+});
+
+test('update onto the name of a third jar keeps that jar too', async () => {
+  put('demo-1.jar');
+  put('demo-2.jar', fakeJar('third'));
+  s.upstream({ [jarUrl]: { jar: NEW } });
+  assert.equal((await update('demo-1.jar', 'demo-2.jar')).status, 200);
+  assert.deepEqual(files(), ['demo-1.jar.old', 'demo-2.jar', 'demo-2.jar.old']);
+  assert.equal(read('demo-2.jar.old'), fakeJar('third'));
+});
+
+test('a failed download or a file that is no jar changes nothing', async () => {
+  put('demo.jar');
+  for (const answer of [{ status: 500 }, { jar: 'this text is long enough but it is not a zip file' }]) {
+    s.upstream({ [jarUrl]: answer });
+    assert.equal((await update('demo.jar', 'demo.jar')).status, 500);
+    assert.deepEqual(files(), ['demo.jar']);
+    assert.equal(read('demo.jar'), OLD);
+  }
+});
+
+test('an old name with a folder part never removes the new file', async () => {
+  put('demo.jar');
+  s.upstream({ [jarUrl]: { jar: NEW } });
+  assert.equal((await update('x/demo.jar', 'demo.jar')).status, 200);
+  assert.equal(read('demo.jar'), NEW);
+  assert.equal(read('demo.jar.old'), OLD);
+});
+

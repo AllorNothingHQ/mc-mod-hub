@@ -294,7 +294,7 @@ router.post('/mods/install', requireAuth, wrap(async (req, res) => {
       if (latest) installedVersion = String(latest.id);
     }
     if (!url || !name) return res.status(400).json({ error: 'downloadUrl and filename are required' });
-    const saved = await modsFolder.downloadTo(name, url);
+    const { saved } = await modsFolder.downloadTo(name, url);
     if (PROVENANCE_SOURCES.includes(source) && slug) {
       installs.record(saved, source, slug, installedVersion);
     }
@@ -306,33 +306,36 @@ router.post('/mods/install', requireAuth, wrap(async (req, res) => {
 
 // Replaces an installed file with a newer version. If the new file has a
 // different filename than the old one (common — CurseForge/Modrinth file
-// names usually embed the version), the old file is removed so you don't
-// end up with both versions sitting in the mods folder at once.
+// names usually embed the version), the old file is taken out of use so you
+// don't end up with both versions active at once. The old file is always kept
+// as "<name>.jar.old".
 router.post('/mods/update', requireAuth, wrap(async (req, res) => {
   if (!featureEnabled()) return res.status(400).json({ error: 'Mods folder feature is disabled in admin config' });
   if (!(await modsFolder.isAvailable())) {
     return res.status(400).json({ error: `Mods folder (${modsFolder.MODS_DIR}) is not mounted or not writable` });
   }
-  const { oldFilename, downloadUrl, newFilename, newVersion } = req.body || {};
+  const { downloadUrl, newFilename, newVersion } = req.body || {};
+  const oldFilename = path.basename(String((req.body || {}).oldFilename || ''));
   if (!oldFilename || !downloadUrl || !newFilename) {
     return res.status(400).json({ error: 'oldFilename, downloadUrl, and newFilename are required' });
   }
   try {
     // The file being replaced must be a jar that is really in the mods folder.
-    if (!(await modsFolder.listJarFiles()).includes(path.basename(String(oldFilename)))) {
+    if (!(await modsFolder.listJarFiles()).includes(oldFilename)) {
       return res.status(400).json({ error: 'oldFilename is not a .jar in the mods folder' });
     }
-    // Carry the provenance row forward *before* the old file is deleted —
+    // Carry the provenance row forward *before* the old file is retired —
     // for Hangar/Spigot/GitHub matches this is what keeps My Mods able to
     // recognize the file again on the next scan instead of it silently
     // reverting to "unmatched" the moment it gets renamed.
     const provenanceRow = installs.get(oldFilename);
-    const saved = await modsFolder.downloadTo(newFilename, downloadUrl);
-    if (saved !== oldFilename) await modsFolder.deleteFile(oldFilename);
+    const { saved, kept } = await modsFolder.downloadTo(newFilename, downloadUrl);
+    const keptFiles = kept ? [kept] : [];
+    if (saved !== oldFilename) keptFiles.push(await modsFolder.retire(oldFilename));
     if (provenanceRow) {
       installs.rename(oldFilename, saved, provenanceRow.source, provenanceRow.slug, newVersion || null);
     }
-    res.json({ ok: true, filename: saved });
+    res.json({ ok: true, filename: saved, kept: keptFiles });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }

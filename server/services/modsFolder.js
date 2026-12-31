@@ -31,18 +31,43 @@ async function readFile(filename) {
 
 // Only ever writes a plain .jar basename inside MODS_DIR. The URL is checked (known mod hosts,
 // public addresses only, size cap) and the file is validated as a zip before it is renamed into place.
+// A file that already has this name is kept first (see keepOld). Returns the saved name and the kept copy's
+// name, or null when nothing was replaced.
 async function downloadTo(filename, url) {
-  return downloadToDir(MODS_DIR, filename, url);
+  let kept = null;
+  const saved = await downloadToDir(MODS_DIR, filename, url, async (name) => {
+    if (await exists(name)) kept = await keepOld(name);
+  });
+  return { saved, kept };
 }
 
-async function deleteFile(filename) {
-  const safeName = path.basename(String(filename || ''));
-  if (!safeName.toLowerCase().endsWith('.jar')) return; // never delete anything but a jar
-  try {
-    await fsp.unlink(path.join(MODS_DIR, safeName));
-  } catch (e) {
-    // Already gone or never existed — not an error for our purposes.
+async function exists(filename) {
+  return fsp.lstat(path.join(MODS_DIR, path.basename(filename))).then(() => true, (e) => {
+    if (e.code === 'ENOENT') return false;
+    throw e;
+  });
+}
+
+// Copies a jar to "<name>.jar.old" (then .old2, .old3...) in the same folder. Mod loaders read only files that
+// end in .jar, so the copy is inactive; rename it back to undo an update. Never replaces an earlier copy.
+async function keepOld(filename) {
+  const name = path.basename(filename);
+  for (let n = 1; ; n++) {
+    const copy = `${name}.old${n === 1 ? '' : n}`;
+    try {
+      await fsp.copyFile(path.join(MODS_DIR, name), path.join(MODS_DIR, copy), fs.constants.COPYFILE_EXCL);
+      return copy;
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+    }
   }
 }
 
-module.exports = { MODS_DIR, isAvailable, listJarFiles, readFile, downloadTo, deleteFile };
+// Takes a jar out of use: keeps a copy, then removes the original.
+async function retire(filename) {
+  const copy = await keepOld(filename);
+  await fsp.unlink(path.join(MODS_DIR, path.basename(filename)));
+  return copy;
+}
+
+module.exports = { MODS_DIR, isAvailable, listJarFiles, readFile, downloadTo, retire };
