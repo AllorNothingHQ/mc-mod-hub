@@ -179,7 +179,7 @@ async function loadMyMods() {
               </td>
               <td>${item.matched ? `<span class="source-tag ${sourceCssClass(item.source)}">${escapeHtml(item.source)}</span>` : '<span class="hint">unmatched</span>'}</td>
               <td>${item.installedVersion ? escapeHtml(item.installedVersion) : '—'}</td>
-              <td>${item.latestVersion ? escapeHtml(item.latestVersion) : '—'}</td>
+              <td>${item.latestVersion ? escapeHtml(item.latestVersion) : '—'}${newestOtherHint(item)}</td>
               <td>${modStatusBadge(item)}</td>
               <td>${item.updateDownloadUrl ? `<button class="btn small" onclick="updateInstalledMod(${i})">Update</button>` : ''}</td>
             </tr>
@@ -197,6 +197,14 @@ function modStatusBadge(item) {
   if (item.upToDate === true) return '<span class="edition-tag java">Up to date</span>';
   if (item.upToDate === false) return '<span class="edition-tag bedrock">Update available</span>';
   return '<span class="hint">Unknown</span>';
+}
+
+// A newer file exists, but not for the loader and Minecraft versions of the installed one.
+function newestOtherHint(item) {
+  const o = item.newestOther;
+  if (!o) return '';
+  const madeFor = [...o.loaders, ...o.gameVersions.map(v => `Minecraft ${v}`)].join(', ');
+  return `<div class="hint">Newer file ${escapeHtml(o.version)} is not offered: made for ${escapeHtml(truncate(madeFor, 120) || 'an unknown version')}</div>`;
 }
 
 let installedItems = [];

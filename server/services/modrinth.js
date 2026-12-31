@@ -72,15 +72,29 @@ async function lookupByHashes(sha1Hashes) {
   return res.json();
 }
 
-// The /project/{id}/version endpoint returns versions newest-first, so [0]
-// is the latest — this is what getVersionsDownloadLink above already
-// assumes, kept consistent here for the update checker's "is this outdated"
-// comparison.
-async function getLatestVersion(projectId) {
-  const res = await fetch(`${BASE}/project/${projectId}/version`, { headers: HEADERS });
+// Every version of a project (id or slug), each with its loaders, Minecraft
+// versions and files. Returns null when Modrinth does not answer.
+async function getVersions(project) {
+  const res = await fetch(`${BASE}/project/${project}/version`, { headers: HEADERS });
   if (!res.ok) return null;
-  const versions = await res.json();
-  return versions[0] || null;
+  return res.json();
+}
+
+function primaryFile(version) {
+  const files = version.files || [];
+  return files.find(f => f.primary) || files[0] || null;
+}
+
+// The fields the update check compares (see compat.js).
+function describeVersion(version) {
+  return {
+    id: version.id,
+    version: version.version_number,
+    published: version.date_published,
+    loaders: version.loaders || [],
+    gameVersions: version.game_versions || [],
+    file: primaryFile(version)
+  };
 }
 
 async function getProjectsByIds(ids) {
@@ -91,4 +105,4 @@ async function getProjectsByIds(ids) {
   return res.json();
 }
 
-module.exports = { search, getNewest, getVersionsDownloadLink, lookupByHashes, getLatestVersion, getProjectsByIds };
+module.exports = { search, getNewest, getVersionsDownloadLink, lookupByHashes, getVersions, primaryFile, describeVersion, getProjectsByIds };

@@ -11,6 +11,7 @@ const hangar = require('../services/hangar');
 const github = require('../services/github');
 const spigot = require('../services/spigot');
 const installs = require('../services/installs');
+const { pickUpdate } = require('../services/compat');
 const { sha1Hex, curseforgeFingerprint } = require('../services/hashing');
 
 // Sources with no public hash-lookup API — anything installed from these
@@ -108,7 +109,8 @@ router.get('/mods/status', wrap(async (req, res) => {
 
 // Scans every .jar in the mounted mods folder, identifies it by exact
 // content hash against Modrinth (SHA1) and CurseForge (murmur2 fingerprint),
-// and reports whether a newer version is available for anything matched.
+// and reports whether a newer version is available for anything matched. Only a
+// file for the same loader and Minecraft versions counts (see compat.js).
 // Unmatched files are still listed (so the folder's contents are visible)
 // but with no update information — there's nothing to compare against.
 router.get('/mods/installed', requireAuth, wrap(async (req, res) => {
@@ -173,12 +175,18 @@ router.get('/mods/installed', requireAuth, wrap(async (req, res) => {
 
     if (mrMatch) {
       const project = modrinthProjects[mrMatch.project_id];
-      let latest = null;
+      let versions = null;
       try {
-        latest = await modrinth.getLatestVersion(mrMatch.project_id);
-      } catch (e) { /* leave latest null — still show the match, just without an update verdict */ }
-      const primaryFile = mrMatch.files.find(f => f.primary) || mrMatch.files[0];
-      const latestFile = latest && (latest.files.find(f => f.primary) || latest.files[0]);
+        versions = await modrinth.getVersions(mrMatch.project_id);
+      } catch (e) { /* leave versions null — still show the match, just without an update verdict */ }
+      // A version can hold more files than its main one, such as one per
+      // loader. Which file of the next version belongs to such a file is unknown.
+      const mainFile = modrinth.primaryFile(mrMatch);
+      const isMainFile = !!mainFile && (mrMatch.files.length === 1 || (mainFile.hashes || {}).sha1 === sha1);
+      const known = !!versions && isMainFile;
+      const { update, newestOther } = known
+        ? pickUpdate(modrinth.describeVersion(mrMatch), versions.map(modrinth.describeVersion))
+        : { update: null, newestOther: null };
       items.push({
         filename: name,
         matched: true,
@@ -187,15 +195,21 @@ router.get('/mods/installed', requireAuth, wrap(async (req, res) => {
         icon: project && project.icon_url,
         pageUrl: project ? `https://modrinth.com/${project.project_type || 'mod'}/${project.slug}` : null,
         installedVersion: mrMatch.version_number,
-        latestVersion: latest ? latest.version_number : null,
-        upToDate: latest ? latest.id === mrMatch.id : null,
-        updateDownloadUrl: latest && latest.id !== mrMatch.id ? (latestFile && latestFile.url) : null,
-        updateFilename: latest && latestFile ? latestFile.filename : null
+        latestVersion: known ? (update ? update.version : mrMatch.version_number) : null,
+        upToDate: known ? !update : null,
+        updateDownloadUrl: update && update.file ? update.file.url : null,
+        updateFilename: update && update.file ? update.file.filename : null,
+        newestOther
       });
     } else if (cfMatch) {
       const mod = cfMatch.mod;
-      const latestFile = (cfMatch.latestFiles || [])[0];
       const installedFile = cfMatch.file;
+      const latestFiles = cfMatch.latestFiles || [];
+      const { update, newestOther } = pickUpdate(curseforge.describeFile(installedFile), latestFiles.map(curseforge.describeFile));
+      // CurseForge sends only some of a project's files here. "Up to date" is
+      // certain only when the installed file is one of them.
+      const isListed = latestFiles.some(f => f.id === installedFile.id);
+      const installedVersion = installedFile.displayName || installedFile.fileName;
       items.push({
         filename: name,
         matched: true,
@@ -203,11 +217,12 @@ router.get('/mods/installed', requireAuth, wrap(async (req, res) => {
         title: mod && mod.name,
         icon: mod && mod.logo && mod.logo.thumbnailUrl,
         pageUrl: mod && mod.links && mod.links.websiteUrl,
-        installedVersion: installedFile && (installedFile.displayName || installedFile.fileName),
-        latestVersion: latestFile ? (latestFile.displayName || latestFile.fileName) : null,
-        upToDate: latestFile && installedFile ? latestFile.id === installedFile.id : null,
-        updateDownloadUrl: latestFile && installedFile && latestFile.id !== installedFile.id ? latestFile.downloadUrl : null,
-        updateFilename: latestFile ? latestFile.fileName : null
+        installedVersion,
+        latestVersion: update ? update.version : (isListed ? installedVersion : null),
+        upToDate: update ? false : (isListed ? true : null),
+        updateDownloadUrl: update ? update.file.downloadUrl : null,
+        updateFilename: update ? update.file.fileName : null,
+        newestOther
       });
     } else {
       const provenanceRow = installs.get(name);
