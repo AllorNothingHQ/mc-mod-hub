@@ -121,3 +121,13 @@ test('tlmods: view count is read from the parent of the icon', async () => {
     pageUrl: 'https://tlmods.org/en/jei/',
   });
 });
+
+test('a very deeply nested page cannot break the parser packages (domutils alerts of 2026-12)', () => {
+  const { version } = require('../node_modules/domutils/package.json');
+  const [major, minor] = version.split('.').map(Number);
+  assert.ok(major > 4 || (major === 4 && minor >= 1), `domutils ${version} has open security alerts, 4.1.0 fixes them`);
+  const depth = 20000;
+  const $ = require('../server/services/html').load(`<div class="card">${'<b>'.repeat(depth)}deep${'</b>'.repeat(depth)}</div>`);
+  assert.equal($('.card').text(), 'deep');
+  assert.equal($('.card').find('b').length, depth);
+});

@@ -1,4 +1,4 @@
-const cheerio = require('cheerio');
+const cheerio = require('./html');
 const { fetchHtml, parseAbbreviatedNumber } = require('./scrapeUtils');
 
 const BASE = 'https://www.planetminecraft.com';
