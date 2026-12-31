@@ -291,3 +291,13 @@ test('page: the loader and Minecraft version choice is shown, with escaped names
   assert.match(r.status.innerHTML, /data-version="1\.20\.1"/);
   assert.ok(!r.status.innerHTML.includes('<b>'));
 });
+
+test('Modrinth install: a slug cannot point the request at another address of the API', async () => {
+  s.upstream({});
+  const before = s.requested().length;
+  for (const slug of ['..', '../user/x', 'demo/../../user', 'demo?x=1', 'demo#', '%2e%2e', { a: 1 }]) {
+    const r = await install({ source: 'modrinth', slug, loader: 'fabric', gameVersion: '1.20.1' });
+    assert.equal(r.status, 404, `${JSON.stringify(slug)}: ${r.text}`);
+  }
+  assert.equal(s.requested().length, before, 'no request is sent for a slug that is not one');
+});

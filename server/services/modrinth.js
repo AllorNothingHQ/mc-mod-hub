@@ -61,10 +61,15 @@ async function lookupByHashes(sha1Hashes) {
   return res.json();
 }
 
+// The format Modrinth documents for a project slug; ids fit it too.
+const PROJECT_RE = /^[\w!@$()`.+,"\-']{3,64}$/;
+
 // Every version of a project (id or slug), each with its loaders, Minecraft
-// versions and files. Returns null when Modrinth does not answer.
+// versions and files. Returns null when Modrinth does not answer, or when the
+// value is no slug: it comes from the browser and must not change the path.
 async function getVersions(project) {
-  const res = await fetch(`${BASE}/project/${project}/version`, { headers: HEADERS });
+  if (typeof project !== 'string' || !PROJECT_RE.test(project)) return null;
+  const res = await fetch(`${BASE}/project/${encodeURIComponent(project)}/version`, { headers: HEADERS });
   if (!res.ok) return null;
   return res.json();
 }
