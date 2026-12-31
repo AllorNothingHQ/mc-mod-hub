@@ -179,7 +179,7 @@ async function loadMyMods() {
               </td>
               <td>${item.matched ? `<span class="source-tag ${sourceCssClass(item.source)}">${escapeHtml(item.source)}</span>` : '<span class="hint">unmatched</span>'}</td>
               <td>${item.installedVersion ? escapeHtml(item.installedVersion) : '—'}</td>
-              <td>${item.latestVersion ? escapeHtml(item.latestVersion) : '—'}</td>
+              <td>${item.latestVersion ? escapeHtml(item.latestVersion) : '—'}${newestOtherHint(item)}</td>
               <td>${modStatusBadge(item)}</td>
               <td>${item.updateDownloadUrl ? `<button class="btn small" onclick="updateInstalledMod(${i})">Update</button>` : ''}</td>
             </tr>
@@ -197,6 +197,14 @@ function modStatusBadge(item) {
   if (item.upToDate === true) return '<span class="edition-tag java">Up to date</span>';
   if (item.upToDate === false) return '<span class="edition-tag bedrock">Update available</span>';
   return '<span class="hint">Unknown</span>';
+}
+
+// A newer file exists, but not for the loader and Minecraft versions of the installed one.
+function newestOtherHint(item) {
+  const o = item.newestOther;
+  if (!o) return '';
+  const madeFor = [...o.loaders, ...o.gameVersions.map(v => `Minecraft ${v}`)].join(', ');
+  return `<div class="hint">Newer file ${escapeHtml(o.version)} is not offered: made for ${escapeHtml(truncate(madeFor, 120) || 'an unknown version')}</div>`;
 }
 
 let installedItems = [];
@@ -575,21 +583,50 @@ function loadDownloads(r) {
   `;
 }
 
-async function installToServer() {
+// One list of loader and Minecraft version pairs, grouped by loader.
+function installChoiceHtml(choices) {
+  return `
+    <label for="installChoice">Mod loader and Minecraft version of your server</label>
+    <div class="install-choice">
+      <select id="installChoice">
+        ${choices.map(c => `<optgroup label="${escapeHtml(c.loader)}">${c.gameVersions.map(v =>
+          `<option data-loader="${escapeHtml(c.loader)}" data-version="${escapeHtml(v)}">${escapeHtml(c.loader)}, Minecraft ${escapeHtml(v)}</option>`).join('')}</optgroup>`).join('')}
+      </select>
+      <button class="btn small" onclick="installChosen()">Install</button>
+    </div>`;
+}
+
+function installChosen() {
+  const { loader, version } = document.getElementById('installChoice').selectedOptions[0].dataset;
+  installToServer({ loader, gameVersion: version });
+}
+
+async function installToServer(extra = {}) {
   const r = currentResult;
   const status = document.getElementById('installStatus');
   status.textContent = 'Installing…';
   status.style.color = '';
   try {
     const body = (r.source === 'modrinth' || r.source === 'hangar' || r.source === 'github')
-      ? { source: r.source, slug: r.slug }
-      : { source: r.source, downloadUrl: r.downloadUrl, filename: r.downloadFilename };
+      ? { source: r.source, slug: r.slug, ...extra }
+      : { source: r.source, downloadUrl: r.downloadUrl, filename: r.downloadFilename, ...extra };
     const res = await fetch('/api/mods/install', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
     });
     const data = await res.json();
+    if (res.status === 409 && data.choices) {
+      status.innerHTML = installChoiceHtml(data.choices);
+      return;
+    }
+    if (res.status === 409 && data.exists) {
+      if (confirm(`${data.filename} is already in your mods folder. Replace it? The present file is kept as ${data.filename}.old.`)) {
+        return installToServer({ ...extra, replace: true });
+      }
+      status.textContent = `Not installed: ${data.filename} is already in your mods folder.`;
+      return;
+    }
     if (!res.ok) throw new Error(data.error || 'Install failed');
     status.textContent = `✓ Installed as ${data.filename}`;
     status.style.color = 'var(--accent)';

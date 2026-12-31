@@ -114,4 +114,21 @@ async function lookupByFingerprints(fingerprints, apiKey) {
   return byFingerprint;
 }
 
-module.exports = { search, getNewest, getClassId, getModById, lookupByFingerprints };
+// CurseForge puts Minecraft versions, loaders, "Client"/"Server" and Java
+// versions of a file in one list (gameVersions). This picks out the two the
+// update check compares (see compat.js).
+const LOADERS = ['forge', 'neoforge', 'fabric', 'quilt', 'liteloader', 'rift', 'cauldron'];
+
+function describeFile(file) {
+  const tags = file.gameVersions || [];
+  return {
+    id: file.id,
+    version: file.displayName || file.fileName,
+    published: file.fileDate,
+    loaders: tags.filter(t => LOADERS.includes(t.toLowerCase())),
+    gameVersions: tags.filter(t => /^\d+\.\d+/.test(t)),
+    file
+  };
+}
+
+module.exports = { search, getNewest, getClassId, getModById, lookupByFingerprints, describeFile };

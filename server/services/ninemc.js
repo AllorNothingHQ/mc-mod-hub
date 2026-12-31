@@ -1,4 +1,4 @@
-const cheerio = require('cheerio');
+const cheerio = require('./html');
 const { fetchHtml } = require('./scrapeUtils');
 
 const BASE = 'https://www.9minecraft.net';

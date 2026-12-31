@@ -1,11 +1,12 @@
 const express = require('express');
 const router = express.Router();
 const { getSetting } = require('../db');
+const { wrap, queryText } = require('../asyncRoute');
 const reddit = require('../services/reddit');
 const { scoreComments } = require('../services/fakeSignal');
 
-router.get('/reviews', async (req, res) => {
-  const modName = (req.query.mod || '').trim();
+router.get('/reviews', wrap(async (req, res) => {
+  const modName = queryText(req.query.mod);
   if (!modName) return res.json({ threads: [], errors: [] });
   if (getSetting('enable_reddit') !== '1') return res.json({ threads: [], errors: [] });
 
@@ -25,6 +26,6 @@ router.get('/reviews', async (req, res) => {
   } catch (e) {
     res.json({ threads: [], errors: [{ source: 'reddit', message: e.message }] });
   }
-});
+}));
 
 module.exports = router;

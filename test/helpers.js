@@ -97,4 +97,21 @@ async function boot({ portBase, env = {}, seed, dataDir } = {}) {
   throw new Error('server did not start:\n' + s.log);
 }
 
-module.exports = { boot, newPassword, sleep, root, USER };
+// Starts a server that reaches no real site (see fake-upstream.js). s.upstream(map) sets the answers,
+// s.requested() lists the URLs the server asked for.
+async function bootOffline(options) {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mmh-upstream-')), 'answers.json');
+  fs.writeFileSync(file, '{}');
+  const s = await boot({
+    ...options,
+    env: { ...options.env, FAKE_UPSTREAM: file, NODE_OPTIONS: `--require ${JSON.stringify(path.join(__dirname, 'fake-upstream.js'))}` },
+  });
+  s.upstream = (map) => fs.writeFileSync(file, JSON.stringify(map));
+  s.requested = () => (fs.existsSync(file + '.log') ? fs.readFileSync(file + '.log', 'utf8').split('\n').filter(Boolean) : []);
+  return s;
+}
+
+// A small file that passes the "is it a zip" check of the download code.
+const fakeJar = (text) => 'PK\x03\x04' + text.padEnd(40, '.');
+
+module.exports = { boot, bootOffline, fakeJar, newPassword, sleep, root, USER };

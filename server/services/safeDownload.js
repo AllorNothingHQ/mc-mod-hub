@@ -80,7 +80,9 @@ async function openStream(rawUrl) {
   throw new Error('Too many download redirects');
 }
 
-async function downloadToDir(dir, filename, url) {
+// beforeReplace(safeName) runs when the download is complete and checked, just before it gets its real name.
+// If it throws, the folder stays as it was.
+async function downloadToDir(dir, filename, url, beforeReplace = async () => {}) {
   const safeName = safeJarName(filename);
   const res = await openStream(url);
   const declared = Number(res.headers.get('content-length') || 0);
@@ -104,6 +106,7 @@ async function downloadToDir(dir, filename, url) {
     });
     // A jar is a zip: it starts with "PK\x03\x04" (or "PK\x05\x06" for an empty archive).
     if (total < 22 || head[0] !== 0x50 || head[1] !== 0x4b) throw new Error('Downloaded file is not a valid .jar');
+    await beforeReplace(safeName);
     await fsp.rename(tmp, path.join(dir, safeName));
     return safeName;
   } catch (e) {

@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { getSetting } = require('../db');
+const { wrap, queryText } = require('../asyncRoute');
 const modrinth = require('../services/modrinth');
 const curseforge = require('../services/curseforge');
 const planetminecraft = require('../services/planetminecraft');
@@ -23,9 +24,9 @@ const SOURCE_KEYS = [
   'enable_polymart', 'enable_github', 'enable_mcreator', 'enable_mcpedude'
 ];
 
-router.get('/search', async (req, res) => {
-  const query = (req.query.q || '').trim();
-  const categoryKey = (req.query.category || '').trim();
+router.get('/search', wrap(async (req, res) => {
+  const query = queryText(req.query.q);
+  const categoryKey = queryText(req.query.category);
   const category = categoryKey ? getCategory(categoryKey) : null;
 
   if (!query && !category) return res.json({ results: [], errors: [] });
@@ -161,6 +162,6 @@ router.get('/search', async (req, res) => {
   const payload = { results, errors };
   if (results.length) setCached(cacheKey, payload);
   res.json(payload);
-});
+}));
 
 module.exports = router;

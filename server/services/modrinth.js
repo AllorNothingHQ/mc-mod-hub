@@ -46,17 +46,6 @@ async function getNewest(limit = 10, projectType = null) {
   return (data.hits || []).map(mapHit);
 }
 
-async function getVersionsDownloadLink(slug) {
-  const url = `${BASE}/project/${slug}/version`;
-  const res = await fetch(url, { headers: HEADERS });
-  if (!res.ok) return null;
-  const versions = await res.json();
-  const latest = versions[0];
-  if (!latest || !latest.files || !latest.files.length) return null;
-  const primary = latest.files.find(f => f.primary) || latest.files[0];
-  return { url: primary.url, filename: primary.filename };
-}
-
 // Identifies installed .jar files by exact content hash — the same approach
 // Modrinth's own launcher integrations use, so it's exact-match-or-nothing,
 // no fuzzy filename guessing. Returns a map keyed by the hash that was
@@ -72,15 +61,34 @@ async function lookupByHashes(sha1Hashes) {
   return res.json();
 }
 
-// The /project/{id}/version endpoint returns versions newest-first, so [0]
-// is the latest — this is what getVersionsDownloadLink above already
-// assumes, kept consistent here for the update checker's "is this outdated"
-// comparison.
-async function getLatestVersion(projectId) {
-  const res = await fetch(`${BASE}/project/${projectId}/version`, { headers: HEADERS });
+// The format Modrinth documents for a project slug; ids fit it too.
+const PROJECT_RE = /^[\w!@$()`.+,"\-']{3,64}$/;
+
+// Every version of a project (id or slug), each with its loaders, Minecraft
+// versions and files. Returns null when Modrinth does not answer, or when the
+// value is no slug: it comes from the browser and must not change the path.
+async function getVersions(project) {
+  if (typeof project !== 'string' || !PROJECT_RE.test(project)) return null;
+  const res = await fetch(`${BASE}/project/${encodeURIComponent(project)}/version`, { headers: HEADERS });
   if (!res.ok) return null;
-  const versions = await res.json();
-  return versions[0] || null;
+  return res.json();
+}
+
+function primaryFile(version) {
+  const files = version.files || [];
+  return files.find(f => f.primary) || files[0] || null;
+}
+
+// The fields the update check compares (see compat.js).
+function describeVersion(version) {
+  return {
+    id: version.id,
+    version: version.version_number,
+    published: version.date_published,
+    loaders: version.loaders || [],
+    gameVersions: version.game_versions || [],
+    file: primaryFile(version)
+  };
 }
 
 async function getProjectsByIds(ids) {
@@ -91,4 +99,4 @@ async function getProjectsByIds(ids) {
   return res.json();
 }
 
-module.exports = { search, getNewest, getVersionsDownloadLink, lookupByHashes, getLatestVersion, getProjectsByIds };
+module.exports = { search, getNewest, lookupByHashes, getVersions, primaryFile, describeVersion, getProjectsByIds };

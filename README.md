@@ -6,7 +6,7 @@ The good parts:
 
 - **Everything in one table.** Sort and filter by edition (Java or Bedrock), game version, downloads and dates.
 - **Browse without typing.** Category tiles for mods, modpacks, resource packs, shaders, Bedrock add-ons and more, plus a notice board of what's new.
-- **Install to your server.** Mount your server's mods folder and install or update mods with one click.
+- **Install to your server.** Mount your server's mods folder and install or update mods with one click. Updates from Modrinth and CurseForge must fit the mod loader and Minecraft versions of the installed file. After an update, the old file stays in the folder as `name.jar.old`. Delete those files when you no longer need them.
 
 Image: [allornothing/mc-mod-hub](https://hub.docker.com/r/allornothing/mc-mod-hub) · Source: [AllorNothingHQ/mc-mod-hub](https://github.com/AllorNothingHQ/mc-mod-hub)
 
